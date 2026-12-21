@@ -296,16 +296,24 @@
     }
 
     async function eliminar(id) {
-      if (!confirm('¿Eliminar este pendiente del dashboard? (Tu correo original NO se borrará).')) return;
+      // 1. Lo quitamos al instante del dashboard (sin usar confirm() que a veces se bloquea)
+      allItems = allItems.filter(item => String(item.id) !== String(id));
+      render();
       document.getElementById('estado').textContent = 'Eliminando del dashboard...';
-      await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'delete', id })
-      });
-      cargarPendientes();
-    }
 
+      // 2. Lo borramos en Google Sheets (si API_URL está configurado)
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          mode: 'no-cors', // evita bloqueos CORS de Google Apps Script
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'delete', id: String(id) })
+        });
+        document.getElementById('estado').textContent = 'Pendiente eliminado del dashboard (tu correo no se tocó).';
+      } catch (err) {
+        document.getElementById('estado').textContent = 'No se pudo sincronizar el borrado. Revisa tu conexión.';
+      }
+    }
     cargarPendientes();
     setInterval(cargarPendientes, 30000);
   </script>
