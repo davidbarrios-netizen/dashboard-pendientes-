@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard de Pendientes en Tiempo Real</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans">
+  <div class="max-w-5xl mx-auto p-6">
+    <!-- Encabezado -->
+    <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900">📋 Seguimiento de Pendientes</h1>
+        <p class="text-sm text-slate-500">Conectado en tiempo real con Gmail y Google Sheets</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="cargarPendientes()" class="bg-slate-800 text-white px-4 py-2 rounded-lg text-sm hover:bg-slate-700">
+          🔄 Actualizar ahora
+        </button>
+      </div>
+    </header>
+
+    <!-- KPIs -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white p-4 rounded-xl shadow border-l-4 border-red-500">
+        <p class="text-xs text-slate-500 uppercase">Urgentes</p>
+        <p id="kpi-rojo" class="text-3xl font-bold text-red-600">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow border-l-4 border-amber-400">
+        <p class="text-xs text-slate-500 uppercase">No tan urgentes</p>
+        <p id="kpi-amarillo" class="text-3xl font-bold text-amber-500">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow border-l-4 border-emerald-500">
+        <p class="text-xs text-slate-500 uppercase">Finalizados</p>
+        <p id="kpi-verde" class="text-3xl font-bold text-emerald-600">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow border-l-4 border-rose-700">
+        <p class="text-xs text-slate-500 uppercase">Con atraso</p>
+        <p id="kpi-atraso" class="text-3xl font-bold text-rose-700">0</p>
+      </div>
+    </div>
+
+    <!-- Formulario rápido -->
+    <form onsubmit="agregarPendiente(event)" class="bg-white p-4 rounded-xl shadow mb-6 grid grid-cols-1 md:grid-cols-5 gap-3">
+      <input id="titulo" required placeholder="Nuevo pendiente..." class="md:col-span-2 border rounded-lg px-3 py-2 text-sm" />
+      <select id="prioridad" class="border rounded-lg px-3 py-2 text-sm">
+        <option value="rojo">🔴 Urgente</option>
+        <option value="amarillo">🟡 No tan urgente</option>
+      </select>
+      <input id="fechaLimite" type="date" required class="border rounded-lg px-3 py-2 text-sm" />
+      <button type="submit" class="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-indigo-700">
+        ➕ Agregar
+      </button>
+    </form>
+
+    <!-- Lista de Pendientes -->
+    <div id="estado" class="text-sm text-slate-500 mb-3">Cargando datos...</div>
+    <div id="lista" class="space-y-3"></div>
+  </div>
+
+  <script>
+    // 👇 PEGA AQUÍ LA URL DE TU GOOGLE APPS SCRIPT (termina en /exec)
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzww6ZCa97bViuXFxTJ2SnscKp0twoF_Lpv-7CXaHLL1tcZr_8r3prXHepP_EY7jWw0AA/exec';
+
+    function calcularAtraso(fechaLimite, fechaFinalizado) {
+      if (!fechaLimite) return { texto: 'Sin fecha', clase: 'bg-slate-100 text-slate-600', atrasado: false };
+      const limite = new Date(fechaLimite + 'T00:00:00');
+      const ref = fechaFinalizado ? new Date(fechaFinalizado + 'T00:00:00') : new Date();
+      ref.setHours(0, 0, 0, 0);
+      const diffDias = Math.floor((ref - limite) / (1000 * 60 * 60 * 24));
+
+      if (fechaFinalizado) {
+        return diffDias > 0
+          ? { texto: `Finalizado con ${diffDias} día(s) de atraso`, clase: 'bg-amber-100 text-amber-800', atrasado: false }
+          : { texto: 'Finalizado a tiempo', clase: 'bg-emerald-100 text-emerald-800', atrasado: false };
+      }
+      if (diffDias > 0) return { texto: `⏰ ${diffDias} día(s) de atraso`, clase: 'bg-red-100 text-red-700 font-semibold', atrasado: true };
+      if (diffDias === 0) return { texto: 'Vence hoy', clase: 'bg-amber-100 text-amber-800 font-semibold', atrasado: false };
+      return { texto: `Faltan ${Math.abs(diffDias)} día(s)`, clase: 'bg-sky-100 text-sky-700', atrasado: false };
+    }
+
+    async function cargarPendientes() {
+      document.getElementById('estado').textContent = 'Sincronizando con Gmail / Google Sheets...';
+      try {
+        const res = await fetch(API_URL);
+        const data = await res.json();
+        render(data);
+        document.getElementById('estado').textContent = `Última actualización: ${new Date().toLocaleTimeString()}`;
+      } catch (err) {
+        document.getElementById('estado').textContent = 'Error de conexión. Verifica que pegaste bien la URL de Apps Script.';
+      }
+    }
+
+    function render(items) {
+      let rojo = 0, amarillo = 0, verde = 0, atrasados = 0;
+      const lista = document.getElementById('lista');
+      lista.innerHTML = '';
+
+      items.reverse().forEach(item => {
+        const infoAtraso = calcularAtraso(String(item.fechaLimite).slice(0, 10), item.fechaFinalizado ? String(item.fechaFinalizado).slice(0, 10) : '');
+        if (item.prioridad === 'rojo') rojo++;
+        if (item.prioridad === 'amarillo') amarillo++;
+        if (item.prioridad === 'verde') verde++;
+        if (infoAtraso.atrasado && item.prioridad !== 'verde') atrasados++;
+
+        const colorBorde = item.prioridad === 'rojo' ? 'border-red-500 bg-red-50/40'
+          : item.prioridad === 'amarillo' ? 'border-amber-400 bg-amber-50/40'
+          : 'border-emerald-500 bg-emerald-50/40 opacity-80';
+
+        const card = document.createElement('div');
+        card.className = `bg-white p-4 rounded-xl shadow border-l-4 ${colorBorde} flex flex-wrap justify-between items-center gap-3`;
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="font-semibold ${item.prioridad === 'verde' ? 'line-through text-slate-500' : 'text-slate-800'}">${item.titulo}</h3>
+              <span class="text-xs px-2 py-0.5 rounded-full ${infoAtraso.clase}">${infoAtraso.texto}</span>
+              ${item.origen === 'gmail' ? '<span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">📧 Gmail</span>' : ''}
+            </div>
+            <p class="text-xs text-slate-500 mt-1">${item.remitente ? 'De: ' + item.remitente + ' • ' : ''}Límite: ${String(item.fechaLimite).slice(0, 10)}</p>
+          </div>
+          <div class="flex gap-2">
+            ${item.prioridad !== 'verde'
+              ? `<button onclick="cambiarEstado('${item.id}', 'verde')" class="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700">✓ Finalizar</button>`
+              : `<button onclick="cambiarEstado('${item.id}', 'amarillo')" class="text-xs bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-300">Reabrir</button>`
+            }
+            <button onclick="eliminar('${item.id}')" class="text-xs bg-rose-100 text-rose-700 px-3 py-1.5 rounded-lg hover:bg-rose-200">Eliminar</button>
+          </div>
+        `;
+        lista.appendChild(card);
+      });
+
+      document.getElementById('kpi-rojo').textContent = rojo;
+      document.getElementById('kpi-amarillo').textContent = amarillo;
+      document.getElementById('kpi-verde').textContent = verde;
+      document.getElementById('kpi-atraso').textContent = atrasados;
+    }
+
+    async function agregarPendiente(e) {
+      e.preventDefault();
+      const payload = {
+        action: 'add',
+        id: Date.now(),
+        titulo: document.getElementById('titulo').value,
+        prioridad: document.getElementById('prioridad').value,
+        fechaLimite: document.getElementById('fechaLimite').value,
+        origen: 'web'
+      };
+      await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+      e.target.reset();
+      cargarPendientes();
+    }
+
+    async function cambiarEstado(id, nuevaPrioridad) {
+      const hoy = new Date().toISOString().slice(0, 10);
+      await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'updateStatus',
+          id,
+          prioridad: nuevaPrioridad,
+          fechaFinalizado: nuevaPrioridad === 'verde' ? hoy : ''
+        })
+      });
+      cargarPendientes();
+    }
+
+    async function eliminar(id) {
+      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'delete', id }) });
+      cargarPendientes();
+    }
+
+    // Actualización automática cada 30 segundos en tiempo real
+    cargarPendientes();
+    setInterval(cargarPendientes, 30000);
+  </script>
+</body>
+</html>
