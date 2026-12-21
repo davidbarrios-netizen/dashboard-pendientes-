@@ -3,26 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard de Pendientes en Tiempo Real</title>
+  <title>Dashboard de Pendientes - IP e IS</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans">
-  <div class="max-w-5xl mx-auto p-6">
+  <div class="max-w-6xl mx-auto p-6">
     <!-- Encabezado -->
     <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
       <div>
         <h1 class="text-2xl font-bold text-slate-900">📋 Seguimiento de Pendientes</h1>
-        <p class="text-sm text-slate-500">Conectado en tiempo real con Gmail y Google Sheets</p>
+        <p class="text-sm text-slate-500">Separado por <b>IP</b> (Ingeniero de Producto) e <b>IS</b> (Ingeniero de Soporte)</p>
       </div>
-      <div class="flex gap-2">
-        <button onclick="cargarPendientes()" class="bg-slate-800 text-white px-4 py-2 rounded-lg text-sm hover:bg-slate-700">
-          🔄 Actualizar ahora
-        </button>
-      </div>
+      <button onclick="cargarPendientes()" class="bg-slate-800 text-white px-4 py-2 rounded-lg text-sm hover:bg-slate-700">
+        🔄 Actualizar ahora
+      </button>
     </header>
 
     <!-- KPIs -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
       <div class="bg-white p-4 rounded-xl shadow border-l-4 border-red-500">
         <p class="text-xs text-slate-500 uppercase">Urgentes</p>
         <p id="kpi-rojo" class="text-3xl font-bold text-red-600">0</p>
@@ -30,6 +28,10 @@
       <div class="bg-white p-4 rounded-xl shadow border-l-4 border-amber-400">
         <p class="text-xs text-slate-500 uppercase">No tan urgentes</p>
         <p id="kpi-amarillo" class="text-3xl font-bold text-amber-500">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow border-l-4 border-blue-500">
+        <p class="text-xs text-slate-500 uppercase">Seguimiento</p>
+        <p id="kpi-seguimiento" class="text-3xl font-bold text-blue-600">0</p>
       </div>
       <div class="bg-white p-4 rounded-xl shadow border-l-4 border-emerald-500">
         <p class="text-xs text-slate-500 uppercase">Finalizados</p>
@@ -42,11 +44,16 @@
     </div>
 
     <!-- Formulario rápido -->
-    <form onsubmit="agregarPendiente(event)" class="bg-white p-4 rounded-xl shadow mb-6 grid grid-cols-1 md:grid-cols-5 gap-3">
+    <form onsubmit="agregarPendiente(event)" class="bg-white p-4 rounded-xl shadow mb-5 grid grid-cols-1 md:grid-cols-6 gap-3">
       <input id="titulo" required placeholder="Nuevo pendiente..." class="md:col-span-2 border rounded-lg px-3 py-2 text-sm" />
+      <select id="area" class="border rounded-lg px-3 py-2 text-sm">
+        <option value="IP">🛠️ IP (Ing. Producto)</option>
+        <option value="IS">🎧 IS (Ing. Soporte)</option>
+      </select>
       <select id="prioridad" class="border rounded-lg px-3 py-2 text-sm">
         <option value="rojo">🔴 Urgente</option>
         <option value="amarillo">🟡 No tan urgente</option>
+        <option value="seguimiento">🔵 Continúa seguimiento</option>
       </select>
       <input id="fechaLimite" type="date" required class="border rounded-lg px-3 py-2 text-sm" />
       <button type="submit" class="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-indigo-700">
@@ -54,14 +61,79 @@
       </button>
     </form>
 
-    <!-- Lista de Pendientes -->
+    <!-- Barra de Filtros -->
+    <div class="bg-white p-4 rounded-xl shadow mb-5 flex flex-wrap items-center gap-3">
+      <span class="text-xs font-semibold uppercase text-slate-500">Filtros:</span>
+
+      <!-- Filtro de Área (IP / IS) -->
+      <div class="flex gap-1 bg-slate-100 p-1 rounded-lg text-xs font-medium">
+        <button onclick="setFiltro('area', 'todos')" id="f-area-todos" class="px-3 py-1.5 rounded-md bg-white shadow text-slate-900">Todos (IP + IS)</button>
+        <button onclick="setFiltro('area', 'IP')" id="f-area-IP" class="px-3 py-1.5 rounded-md text-slate-600 hover:bg-white">🛠️ IP</button>
+        <button onclick="setFiltro('area', 'IS')" id="f-area-IS" class="px-3 py-1.5 rounded-md text-slate-600 hover:bg-white">🎧 IS</button>
+      </div>
+
+      <!-- Filtro de Estado -->
+      <select id="filtro-estado" onchange="filtros.estado = this.value; render();" class="border rounded-lg px-3 py-1.5 text-xs bg-slate-50">
+        <option value="todos">Estado: Todos</option>
+        <option value="rojo">🔴 Urgentes</option>
+        <option value="amarillo">🟡 No tan urgentes</option>
+        <option value="seguimiento">🔵 Continúa seguimiento</option>
+        <option value="verde">🟢 Finalizados</option>
+        <option value="atrasados">⏰ Solo atrasados</option>
+      </select>
+
+      <!-- Filtro de Origen -->
+      <select id="filtro-origen" onchange="filtros.origen = this.value; render();" class="border rounded-lg px-3 py-1.5 text-xs bg-slate-50">
+        <option value="todos">Origen: Todos</option>
+        <option value="gmail">📧 Gmail</option>
+        <option value="chat">💬 Chat</option>
+        <option value="web">🌐 Web</option>
+      </select>
+
+      <input id="buscador" oninput="filtros.texto = this.value.toLowerCase(); render();" placeholder="Buscar por título o remitente..." class="ml-auto border rounded-lg px-3 py-1.5 text-xs w-full md:w-56" />
+    </div>
+
     <div id="estado" class="text-sm text-slate-500 mb-3">Cargando datos...</div>
-    <div id="lista" class="space-y-3"></div>
+
+    <!-- Dos columnas separadas: IP e IS -->
+    <div id="contenedor-columnas" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <section id="col-IP">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-bold text-slate-800">🛠️ IP — Ingeniero de Producto</h2>
+          <span id="count-IP" class="text-xs bg-violet-100 text-violet-800 font-semibold px-2.5 py-1 rounded-full">0</span>
+        </div>
+        <div id="lista-IP" class="space-y-3"></div>
+      </section>
+
+      <section id="col-IS">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-bold text-slate-800">🎧 IS — Ingeniero de Soporte</h2>
+          <span id="count-IS" class="text-xs bg-teal-100 text-teal-800 font-semibold px-2.5 py-1 rounded-full">0</span>
+        </div>
+        <div id="lista-IS" class="space-y-3"></div>
+      </section>
+    </div>
   </div>
 
   <script>
     // 👇 PEGA AQUÍ LA URL DE TU GOOGLE APPS SCRIPT (termina en /exec)
     const API_URL = 'https://script.google.com/macros/s/AKfycbzww6ZCa97bViuXFxTJ2SnscKp0twoF_Lpv-7CXaHLL1tcZr_8r3prXHepP_EY7jWw0AA/exec';
+
+    let allItems = [];
+    const filtros = { area: 'todos', estado: 'todos', origen: 'todos', texto: '' };
+
+    function setFiltro(tipo, valor) {
+      filtros[tipo] = valor;
+      if (tipo === 'area') {
+        ['todos', 'IP', 'IS'].forEach(k => {
+          const btn = document.getElementById(`f-area-${k}`);
+          btn.className = k === valor
+            ? 'px-3 py-1.5 rounded-md bg-white shadow text-slate-900'
+            : 'px-3 py-1.5 rounded-md text-slate-600 hover:bg-white';
+        });
+      }
+      render();
+    }
 
     function calcularAtraso(fechaLimite, fechaFinalizado) {
       if (!fechaLimite) return { texto: 'Sin fecha', clase: 'bg-slate-100 text-slate-600', atrasado: false };
@@ -81,57 +153,108 @@
     }
 
     async function cargarPendientes() {
-      document.getElementById('estado').textContent = 'Sincronizando con Gmail / Google Sheets...';
+      document.getElementById('estado').textContent = 'Sincronizando...';
       try {
         const res = await fetch(API_URL);
-        const data = await res.json();
-        render(data);
+        allItems = await res.json();
+        render();
         document.getElementById('estado').textContent = `Última actualización: ${new Date().toLocaleTimeString()}`;
       } catch (err) {
-        document.getElementById('estado').textContent = 'Error de conexión. Verifica que pegaste bien la URL de Apps Script.';
+        document.getElementById('estado').textContent = 'Error de conexión. Verifica tu API_URL de Apps Script.';
       }
     }
 
-    function render(items) {
-      let rojo = 0, amarillo = 0, verde = 0, atrasados = 0;
-      const lista = document.getElementById('lista');
-      lista.innerHTML = '';
+    function crearTarjeta(item, infoAtraso) {
+      const colorBorde = item.prioridad === 'rojo' ? 'border-red-500 bg-red-50/40'
+        : item.prioridad === 'amarillo' ? 'border-amber-400 bg-amber-50/40'
+        : item.prioridad === 'seguimiento' ? 'border-blue-500 bg-blue-50/40'
+        : 'border-emerald-500 bg-emerald-50/40 opacity-80';
 
-      items.reverse().forEach(item => {
+      const badgeOrigen = item.origen === 'gmail'
+        ? '<span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">📧 Gmail</span>'
+        : item.origen === 'chat'
+        ? '<span class="text-xs bg-cyan-100 text-cyan-800 px-2 py-0.5 rounded-full">💬 Chat</span>'
+        : '<span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">🌐 Web</span>';
+
+      const card = document.createElement('div');
+      card.className = `bg-white p-4 rounded-xl shadow border-l-4 ${colorBorde} flex flex-col gap-3`;
+      card.innerHTML = `
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="font-semibold ${item.prioridad === 'verde' ? 'line-through text-slate-500' : 'text-slate-800'}">${item.titulo}</h3>
+            <span class="text-xs px-2 py-0.5 rounded-full ${infoAtraso.clase}">${infoAtraso.texto}</span>
+            ${item.prioridad === 'seguimiento' ? '<span class="text-xs bg-blue-100 text-blue-800 font-medium px-2 py-0.5 rounded-full">🔵 Seguimiento</span>' : ''}
+            ${badgeOrigen}
+          </div>
+          <p class="text-xs text-slate-500 mt-1">${item.remitente ? 'De: ' + item.remitente + ' • ' : ''}Límite: ${String(item.fechaLimite).slice(0, 10)}</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          ${item.prioridad !== 'seguimiento' && item.prioridad !== 'verde'
+            ? `<button onclick="cambiarEstado('${item.id}', 'seguimiento')" class="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">🔵 Continúa seguimiento</button>`
+            : ''
+          }
+          ${item.prioridad !== 'verde'
+            ? `<button onclick="cambiarEstado('${item.id}', 'verde')" class="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700">✓ Finalizar</button>`
+            : `<button onclick="cambiarEstado('${item.id}', 'seguimiento')" class="text-xs bg-blue-100 text-blue-800 px-3 py-1.5 rounded-lg hover:bg-blue-200">Reabrir</button>`
+          }
+          <button onclick="eliminar('${item.id}')" title="Solo elimina del dashboard" class="text-xs bg-rose-100 text-rose-700 px-3 py-1.5 rounded-lg hover:bg-rose-200">🗑 Eliminar</button>
+        </div>
+      `;
+      return card;
+    }
+
+    function render() {
+      let rojo = 0, amarillo = 0, seguimiento = 0, verde = 0, atrasados = 0;
+      let countIP = 0, countIS = 0;
+      const listaIP = document.getElementById('lista-IP');
+      const listaIS = document.getElementById('lista-IS');
+      listaIP.innerHTML = '';
+      listaIS.innerHTML = '';
+
+      // Mostrar u ocultar columnas según el filtro de área
+      const colIP = document.getElementById('col-IP');
+      const colIS = document.getElementById('col-IS');
+      const cont = document.getElementById('contenedor-columnas');
+      colIP.style.display = filtros.area === 'IS' ? 'none' : 'block';
+      colIS.style.display = filtros.area === 'IP' ? 'none' : 'block';
+      cont.className = filtros.area === 'todos' ? 'grid grid-cols-1 lg:grid-cols-2 gap-6' : 'grid grid-cols-1 gap-6';
+
+      [...allItems].reverse().forEach(item => {
+        const area = String(item.area || 'IP').toUpperCase() === 'IS' ? 'IS' : 'IP';
         const infoAtraso = calcularAtraso(String(item.fechaLimite).slice(0, 10), item.fechaFinalizado ? String(item.fechaFinalizado).slice(0, 10) : '');
+
+        // Contadores globales (KPIs)
         if (item.prioridad === 'rojo') rojo++;
         if (item.prioridad === 'amarillo') amarillo++;
+        if (item.prioridad === 'seguimiento') seguimiento++;
         if (item.prioridad === 'verde') verde++;
         if (infoAtraso.atrasado && item.prioridad !== 'verde') atrasados++;
 
-        const colorBorde = item.prioridad === 'rojo' ? 'border-red-500 bg-red-50/40'
-          : item.prioridad === 'amarillo' ? 'border-amber-400 bg-amber-50/40'
-          : 'border-emerald-500 bg-emerald-50/40 opacity-80';
+        // Aplicar filtros
+        if (filtros.area !== 'todos' && area !== filtros.area) return;
+        if (filtros.estado === 'atrasados' && (!infoAtraso.atrasado || item.prioridad === 'verde')) return;
+        if (filtros.estado !== 'todos' && filtros.estado !== 'atrasados' && item.prioridad !== filtros.estado) return;
+        if (filtros.origen !== 'todos' && item.origen !== filtros.origen) return;
+        if (filtros.texto && !(`${item.titulo} ${item.remitente}`.toLowerCase().includes(filtros.texto))) return;
 
-        const card = document.createElement('div');
-        card.className = `bg-white p-4 rounded-xl shadow border-l-4 ${colorBorde} flex flex-wrap justify-between items-center gap-3`;
-        card.innerHTML = `
-          <div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="font-semibold ${item.prioridad === 'verde' ? 'line-through text-slate-500' : 'text-slate-800'}">${item.titulo}</h3>
-              <span class="text-xs px-2 py-0.5 rounded-full ${infoAtraso.clase}">${infoAtraso.texto}</span>
-              ${item.origen === 'gmail' ? '<span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">📧 Gmail</span>' : ''}
-            </div>
-            <p class="text-xs text-slate-500 mt-1">${item.remitente ? 'De: ' + item.remitente + ' • ' : ''}Límite: ${String(item.fechaLimite).slice(0, 10)}</p>
-          </div>
-          <div class="flex gap-2">
-            ${item.prioridad !== 'verde'
-              ? `<button onclick="cambiarEstado('${item.id}', 'verde')" class="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700">✓ Finalizar</button>`
-              : `<button onclick="cambiarEstado('${item.id}', 'amarillo')" class="text-xs bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-300">Reabrir</button>`
-            }
-            <button onclick="eliminar('${item.id}')" class="text-xs bg-rose-100 text-rose-700 px-3 py-1.5 rounded-lg hover:bg-rose-200">Eliminar</button>
-          </div>
-        `;
-        lista.appendChild(card);
+        const card = crearTarjeta(item, infoAtraso);
+        if (area === 'IS') {
+          listaIS.appendChild(card);
+          countIS++;
+        } else {
+          listaIP.appendChild(card);
+          countIP++;
+        }
       });
 
+      if (countIP === 0) listaIP.innerHTML = '<p class="text-sm text-slate-400 bg-white/60 p-4 rounded-xl border border-dashed">Sin pendientes en IP con estos filtros.</p>';
+      if (countIS === 0) listaIS.innerHTML = '<p class="text-sm text-slate-400 bg-white/60 p-4 rounded-xl border border-dashed">Sin pendientes en IS con estos filtros.</p>';
+
+      document.getElementById('count-IP').textContent = countIP;
+      document.getElementById('count-IS').textContent = countIS;
       document.getElementById('kpi-rojo').textContent = rojo;
       document.getElementById('kpi-amarillo').textContent = amarillo;
+      document.getElementById('kpi-seguimiento').textContent = seguimiento;
       document.getElementById('kpi-verde').textContent = verde;
       document.getElementById('kpi-atraso').textContent = atrasados;
     }
@@ -142,19 +265,26 @@
         action: 'add',
         id: Date.now(),
         titulo: document.getElementById('titulo').value,
+        area: document.getElementById('area').value,
         prioridad: document.getElementById('prioridad').value,
         fechaLimite: document.getElementById('fechaLimite').value,
         origen: 'web'
       };
-      await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+      await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
       e.target.reset();
       cargarPendientes();
     }
 
     async function cambiarEstado(id, nuevaPrioridad) {
       const hoy = new Date().toISOString().slice(0, 10);
+      document.getElementById('estado').textContent = 'Guardando cambio...';
       await fetch(API_URL, {
         method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           action: 'updateStatus',
           id,
@@ -166,11 +296,16 @@
     }
 
     async function eliminar(id) {
-      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'delete', id }) });
+      if (!confirm('¿Eliminar este pendiente del dashboard? (Tu correo original NO se borrará).')) return;
+      document.getElementById('estado').textContent = 'Eliminando del dashboard...';
+      await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'delete', id })
+      });
       cargarPendientes();
     }
 
-    // Actualización automática cada 30 segundos en tiempo real
     cargarPendientes();
     setInterval(cargarPendientes, 30000);
   </script>
