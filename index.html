@@ -281,26 +281,17 @@
 
 async function cambiarEstado(id, nuevaPrioridad) {
       const hoy = new Date().toISOString().slice(0, 10);
-
-      // 1. Actualizamos el pendiente AL INSTANTE en la pantalla
-      allItems = allItems.map(item => {
-        if (String(item.id) === String(id)) {
-          return {
-            ...item,
-            prioridad: nuevaPrioridad,
-            fechaFinalizado: nuevaPrioridad === 'verde' ? hoy : ''
-          };
-        }
-        return item;
-      });
+      allItems = allItems.map(item =>
+        String(item.id) === String(id)
+          ? { ...item, prioridad: nuevaPrioridad, fechaFinalizado: nuevaPrioridad === 'verde' ? hoy : '' }
+          : item
+      );
       render();
-      document.getElementById('estado').textContent = 'Guardando cambio en Google Sheets...';
+      document.getElementById('estado').textContent = 'Guardando cambio...';
 
-      // 2. Lo enviamos a Google Sheets sin bloqueo CORS
       try {
-        await fetch(API_URL, {
+        const res = await fetch(API_URL, {
           method: 'POST',
-          mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'updateStatus',
@@ -308,6 +299,35 @@ async function cambiarEstado(id, nuevaPrioridad) {
             prioridad: nuevaPrioridad,
             fechaFinalizado: nuevaPrioridad === 'verde' ? hoy : ''
           })
+        });
+        const data = await res.json();
+        document.getElementById('estado').textContent = data.status === 'ok'
+          ? '✅ Cambio guardado en Google Sheets.'
+          : '⚠️ Respuesta: ' + JSON.stringify(data);
+      } catch (err) {
+        document.getElementById('estado').textContent = '❌ Error: ' + err.message;
+      }
+    }
+
+    async function eliminar(id) {
+      allItems = allItems.filter(item => String(item.id) !== String(id));
+      render();
+      document.getElementById('estado').textContent = 'Eliminando del dashboard...';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'delete', id: String(id) })
+        });
+        const data = await res.json();
+        document.getElementById('estado').textContent = data.status === 'ok'
+          ? '🗑 Eliminado de Google Sheets (tu correo está intacto).'
+          : '⚠️ Respuesta: ' + JSON.stringify(data);
+      } catch (err) {
+        document.getElementById('estado').textContent = '❌ Error: ' + err.message;
+      }
+    }
         });
         document.getElementById('estado').textContent = '✅ Cambio guardado correctamente.';
       } catch (err) {
