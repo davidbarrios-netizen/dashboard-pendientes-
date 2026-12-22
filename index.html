@@ -65,14 +65,12 @@
     <div class="bg-white p-4 rounded-xl shadow mb-5 flex flex-wrap items-center gap-3">
       <span class="text-xs font-semibold uppercase text-slate-500">Filtros:</span>
 
-      <!-- Filtro de Área (IP / IS) -->
       <div class="flex gap-1 bg-slate-100 p-1 rounded-lg text-xs font-medium">
         <button onclick="setFiltro('area', 'todos')" id="f-area-todos" class="px-3 py-1.5 rounded-md bg-white shadow text-slate-900">Todos (IP + IS)</button>
         <button onclick="setFiltro('area', 'IP')" id="f-area-IP" class="px-3 py-1.5 rounded-md text-slate-600 hover:bg-white">🛠️ IP</button>
         <button onclick="setFiltro('area', 'IS')" id="f-area-IS" class="px-3 py-1.5 rounded-md text-slate-600 hover:bg-white">🎧 IS</button>
       </div>
 
-      <!-- Filtro de Estado -->
       <select id="filtro-estado" onchange="filtros.estado = this.value; render();" class="border rounded-lg px-3 py-1.5 text-xs bg-slate-50">
         <option value="todos">Estado: Todos</option>
         <option value="rojo">🔴 Urgentes</option>
@@ -82,7 +80,6 @@
         <option value="atrasados">⏰ Solo atrasados</option>
       </select>
 
-      <!-- Filtro de Origen -->
       <select id="filtro-origen" onchange="filtros.origen = this.value; render();" class="border rounded-lg px-3 py-1.5 text-xs bg-slate-50">
         <option value="todos">Origen: Todos</option>
         <option value="gmail">📧 Gmail</option>
@@ -116,11 +113,21 @@
   </div>
 
   <script>
-    // 👇 PEGA AQUÍ LA URL DE TU GOOGLE APPS SCRIPT (termina en /exec)
     const API_URL = 'https://script.google.com/macros/s/AKfycbzww6ZCa97bViuXFxTJ2SnscKp0twoF_Lpv-7CXaHLL1tcZr_8r3prXHepP_EY7jWw0AA/exec';
 
     let allItems = [];
     const filtros = { area: 'todos', estado: 'todos', origen: 'todos', texto: '' };
+
+    // Limpia espacios ocultos en los encabezados que vienen de Google Sheets (ej. "id " -> "id")
+    function normalizarItems(raw) {
+      return raw.map(obj => {
+        const clean = {};
+        Object.keys(obj).forEach(k => {
+          clean[k.trim()] = obj[k];
+        });
+        return clean;
+      });
+    }
 
     function setFiltro(tipo, valor) {
       filtros[tipo] = valor;
@@ -156,7 +163,8 @@
       document.getElementById('estado').textContent = 'Sincronizando...';
       try {
         const res = await fetch(API_URL);
-        allItems = await res.json();
+        const data = await res.json();
+        allItems = normalizarItems(data);
         render();
         document.getElementById('estado').textContent = `Última actualización: ${new Date().toLocaleTimeString()}`;
       } catch (err) {
@@ -211,7 +219,6 @@
       listaIP.innerHTML = '';
       listaIS.innerHTML = '';
 
-      // Mostrar u ocultar columnas según el filtro de área
       const colIP = document.getElementById('col-IP');
       const colIS = document.getElementById('col-IS');
       const cont = document.getElementById('contenedor-columnas');
@@ -223,14 +230,12 @@
         const area = String(item.area || 'IP').toUpperCase() === 'IS' ? 'IS' : 'IP';
         const infoAtraso = calcularAtraso(String(item.fechaLimite).slice(0, 10), item.fechaFinalizado ? String(item.fechaFinalizado).slice(0, 10) : '');
 
-        // Contadores globales (KPIs)
         if (item.prioridad === 'rojo') rojo++;
         if (item.prioridad === 'amarillo') amarillo++;
         if (item.prioridad === 'seguimiento') seguimiento++;
         if (item.prioridad === 'verde') verde++;
         if (infoAtraso.atrasado && item.prioridad !== 'verde') atrasados++;
 
-        // Aplicar filtros
         if (filtros.area !== 'todos' && area !== filtros.area) return;
         if (filtros.estado === 'atrasados' && (!infoAtraso.atrasado || item.prioridad === 'verde')) return;
         if (filtros.estado !== 'todos' && filtros.estado !== 'atrasados' && item.prioridad !== filtros.estado) return;
@@ -263,7 +268,7 @@
       e.preventDefault();
       const payload = {
         action: 'add',
-        id: Date.now(),
+        id: String(Date.now()),
         titulo: document.getElementById('titulo').value,
         area: document.getElementById('area').value,
         prioridad: document.getElementById('prioridad').value,
@@ -279,7 +284,7 @@
       cargarPendientes();
     }
 
-async function cambiarEstado(id, nuevaPrioridad) {
+    async function cambiarEstado(id, nuevaPrioridad) {
       const hoy = new Date().toISOString().slice(0, 10);
       allItems = allItems.map(item =>
         String(item.id) === String(id)
@@ -328,35 +333,7 @@ async function cambiarEstado(id, nuevaPrioridad) {
         document.getElementById('estado').textContent = '❌ Error: ' + err.message;
       }
     }
-        });
-        document.getElementById('estado').textContent = '✅ Cambio guardado correctamente.';
-      } catch (err) {
-        document.getElementById('estado').textContent = '❌ Error al conectar con Google Sheets.';
-      }
-    }
 
-async function eliminar(id) {
-      // 1. Lo quitamos AL INSTANTE de la pantalla (sin bloquear con confirm())
-      allItems = allItems.filter(item => String(item.id) !== String(id));
-      render();
-      document.getElementById('estado').textContent = 'Eliminando del dashboard...';
-
-      // 2. Lo borramos en Google Sheets (tu correo de Gmail NO se toca)
-      try {
-        await fetch(API_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'delete',
-            id: String(id)
-          })
-        });
-        document.getElementById('estado').textContent = '🗑 Eliminado del dashboard (tu correo está intacto).';
-      } catch (err) {
-        document.getElementById('estado').textContent = '❌ Error al eliminar en Google Sheets.';
-      }
-    }    
     cargarPendientes();
     setInterval(cargarPendientes, 30000);
   </script>
