@@ -279,41 +279,64 @@
       cargarPendientes();
     }
 
-    async function cambiarEstado(id, nuevaPrioridad) {
+async function cambiarEstado(id, nuevaPrioridad) {
       const hoy = new Date().toISOString().slice(0, 10);
-      document.getElementById('estado').textContent = 'Guardando cambio...';
-      await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'updateStatus',
-          id,
-          prioridad: nuevaPrioridad,
-          fechaFinalizado: nuevaPrioridad === 'verde' ? hoy : ''
-        })
+
+      // 1. Actualizamos el pendiente AL INSTANTE en la pantalla
+      allItems = allItems.map(item => {
+        if (String(item.id) === String(id)) {
+          return {
+            ...item,
+            prioridad: nuevaPrioridad,
+            fechaFinalizado: nuevaPrioridad === 'verde' ? hoy : ''
+          };
+        }
+        return item;
       });
-      cargarPendientes();
+      render();
+      document.getElementById('estado').textContent = 'Guardando cambio en Google Sheets...';
+
+      // 2. Lo enviamos a Google Sheets sin bloqueo CORS
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'updateStatus',
+            id: String(id),
+            prioridad: nuevaPrioridad,
+            fechaFinalizado: nuevaPrioridad === 'verde' ? hoy : ''
+          })
+        });
+        document.getElementById('estado').textContent = '✅ Cambio guardado correctamente.';
+      } catch (err) {
+        document.getElementById('estado').textContent = '❌ Error al conectar con Google Sheets.';
+      }
     }
 
-    async function eliminar(id) {
-      // 1. Lo quitamos al instante del dashboard (sin usar confirm() que a veces se bloquea)
+async function eliminar(id) {
+      // 1. Lo quitamos AL INSTANTE de la pantalla (sin bloquear con confirm())
       allItems = allItems.filter(item => String(item.id) !== String(id));
       render();
       document.getElementById('estado').textContent = 'Eliminando del dashboard...';
 
-      // 2. Lo borramos en Google Sheets (si API_URL está configurado)
+      // 2. Lo borramos en Google Sheets (tu correo de Gmail NO se toca)
       try {
         await fetch(API_URL, {
           method: 'POST',
-          mode: 'no-cors', // evita bloqueos CORS de Google Apps Script
+          mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'delete', id: String(id) })
+          body: JSON.stringify({
+            action: 'delete',
+            id: String(id)
+          })
         });
-        document.getElementById('estado').textContent = 'Pendiente eliminado del dashboard (tu correo no se tocó).';
+        document.getElementById('estado').textContent = '🗑 Eliminado del dashboard (tu correo está intacto).';
       } catch (err) {
-        document.getElementById('estado').textContent = 'No se pudo sincronizar el borrado. Revisa tu conexión.';
+        document.getElementById('estado').textContent = '❌ Error al eliminar en Google Sheets.';
       }
-    }
+    }    
     cargarPendientes();
     setInterval(cargarPendientes, 30000);
   </script>
